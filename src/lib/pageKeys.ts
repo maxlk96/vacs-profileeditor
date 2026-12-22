@@ -9,6 +9,7 @@ export function isBlankKey(key: DirectAccessKey): boolean {
   const lines = key.label ?? []
   if (lines.some((line) => (line ?? '').trim() !== '')) return false
   if (key.station_id != null && key.station_id.trim() !== '') return false
+  if ((key.station_ids ?? []).some((id) => id.trim() !== '')) return false
   if (key.page != null) return false
   if (key.color != null) return false
   return true

@@ -1,7 +1,12 @@
 import type { RefObject } from 'react'
 import {
+  DEFAULT_MIXED_VIEW_PHONE_COLUMNS,
+  DEFAULT_MIXED_VIEW_RADIO_COLUMNS,
+  MIXED_VIEW_COLUMNS_MAX,
+  MIXED_VIEW_COLUMNS_MIN,
   VIEW_MODES,
   VIEW_MODE_LABELS,
+  type MixedViewWidthMode,
   type ViewMode,
 } from '../types'
 
@@ -12,6 +17,9 @@ interface HeaderProps {
   onProfileTypeChange: (type: 'Tabbed' | 'Geo') => void
   view: ViewMode
   onViewChange: (view: ViewMode) => void
+  mixedViewWidthMode: MixedViewWidthMode
+  mixedViewColumns: number
+  onMixedViewWidthChange: (mode: MixedViewWidthMode, columns?: number) => void
   onNew: () => void
   onLoad: () => void
   onLoadFromDataset: () => void
@@ -23,6 +31,9 @@ interface HeaderProps {
 const VIEW_MODE_HELP =
   'Page: Radio and Phone as full-size pages. Split: Phone tab, plus a Radio tab with the phone page beside it. Cycle: a Page button cycles radio, phone, and mixed views. Split and Cycle open mixed view (four key columns by default).'
 
+const MIXED_VIEW_HELP =
+  'Starting width of the mixed view. Phone columns sizes the key page; radio columns sizes the frequency page. Controllers can still drag the divider.'
+
 const TYPE_HELP =
   'Tabbed: tabs with a key grid. Geo: flexible containers, buttons, and dividers.'
 
@@ -33,6 +44,9 @@ export default function Header({
   onProfileTypeChange,
   view,
   onViewChange,
+  mixedViewWidthMode,
+  mixedViewColumns,
+  onMixedViewWidthChange,
   onNew,
   onLoad,
   onLoadFromDataset,
@@ -79,6 +93,41 @@ export default function Header({
           </select>
         </label>
       )}
+      {showMixedViewHint && (
+        <>
+          <label title={MIXED_VIEW_HELP}>
+            Mixed view
+            <select
+              value={mixedViewWidthMode}
+              onChange={(e) => onMixedViewWidthChange(e.target.value as MixedViewWidthMode)}
+            >
+              <option value="default">Default (4 phone columns)</option>
+              <option value="phone">Phone columns</option>
+              <option value="radio">Radio columns</option>
+            </select>
+          </label>
+          {mixedViewWidthMode !== 'default' && (
+            <label title={MIXED_VIEW_HELP}>
+              Columns
+              <input
+                type="number"
+                min={MIXED_VIEW_COLUMNS_MIN}
+                max={MIXED_VIEW_COLUMNS_MAX}
+                value={mixedViewColumns}
+                onChange={(e) => {
+                  const n = parseInt(e.target.value, 10)
+                  onMixedViewWidthChange(
+                    mixedViewWidthMode,
+                    Number.isFinite(n) ? n : mixedViewWidthMode === 'phone'
+                      ? DEFAULT_MIXED_VIEW_PHONE_COLUMNS
+                      : DEFAULT_MIXED_VIEW_RADIO_COLUMNS
+                  )
+                }}
+              />
+            </label>
+          )}
+        </>
+      )}
       <button type="button" onClick={onNew}>
         New profile
       </button>
@@ -101,7 +150,7 @@ export default function Header({
       </button>
       {showMixedViewHint && (
         <p id="view-mode-hint" className="view-mode-hint">
-          Mixed view defaults to four key columns; extra columns scroll horizontally.
+          Mixed view starts at the configured width (four phone columns by default). Extra key columns scroll horizontally. Controllers can drag the divider.
         </p>
       )}
       {profileType === 'Geo' && (

@@ -11,6 +11,7 @@ const PROFILES = [
   "EDGG/profiles/EDGG_EBG1.json",
   "ES/profiles/ESMM_ALL.json",
   "EDGG/profiles/EDGG_DFAN.json",
+  "ES/profiles/ESSA.json",
 ]
 
 async function fetchJson<T = unknown>(url: string): Promise<T> {

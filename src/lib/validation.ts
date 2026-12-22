@@ -1,5 +1,7 @@
 import {
   ALIGN_ITEMS_VALUES,
+  CONFERENCE_MAX_STATIONS,
+  CONFERENCE_MIN_STATIONS,
   CUSTOM_BUTTON_COLORS,
   DEFAULT_VIEW_MODE,
   DIVIDER_ORIENTATIONS,
@@ -9,6 +11,8 @@ import {
   isGeoPageButton,
   isGeoPageContainer,
   isGeoPageDivider,
+  isMixedView,
+  isMixedViewColumns,
   isViewMode,
   type AlignItems,
   type DirectAccessKey,
@@ -72,6 +76,8 @@ function validateTabbed(obj: Record<string, unknown>, errors: ValidationError[])
     });
   }
 
+  validateMixedViewColumns(obj, errors);
+
   if (!Array.isArray(obj.tabs) || obj.tabs.length === 0) {
     errors.push({ path: 'tabs', message: 'Profile must have at least one tab' });
   }
@@ -99,7 +105,61 @@ function validateGeo(obj: Record<string, unknown>, errors: ValidationError[]) {
       message: 'Geo profiles only support the default "page" view',
     });
   }
+  if (obj.mixed_view_phone_columns != null) {
+    errors.push({
+      path: 'mixed_view_phone_columns',
+      message: 'mixed_view_phone_columns is only allowed on tabbed profiles',
+    });
+  }
+  if (obj.mixed_view_radio_columns != null) {
+    errors.push({
+      path: 'mixed_view_radio_columns',
+      message: 'mixed_view_radio_columns is only allowed on tabbed profiles',
+    });
+  }
   validateContainerFields(obj, '', errors, { requireChildren: true });
+}
+
+function validateMixedViewColumns(obj: Record<string, unknown>, errors: ValidationError[]) {
+  const phone = obj.mixed_view_phone_columns;
+  const radio = obj.mixed_view_radio_columns;
+  if (phone == null && radio == null) return;
+
+  if (phone != null && radio != null) {
+    errors.push({
+      path: 'mixed_view_phone_columns',
+      message: 'Cannot combine mixed_view_phone_columns with mixed_view_radio_columns',
+    });
+  }
+
+  const view = isViewMode(obj.view) ? obj.view : obj.view == null ? DEFAULT_VIEW_MODE : null;
+  if (view != null && !isMixedView(view)) {
+    if (phone != null) {
+      errors.push({
+        path: 'mixed_view_phone_columns',
+        message: 'mixed_view_phone_columns requires view "split" or "cycle"',
+      });
+    }
+    if (radio != null) {
+      errors.push({
+        path: 'mixed_view_radio_columns',
+        message: 'mixed_view_radio_columns requires view "split" or "cycle"',
+      });
+    }
+  }
+
+  if (phone != null && !isMixedViewColumns(phone)) {
+    errors.push({
+      path: 'mixed_view_phone_columns',
+      message: 'mixed_view_phone_columns must be an integer from 1 to 255',
+    });
+  }
+  if (radio != null && !isMixedViewColumns(radio)) {
+    errors.push({
+      path: 'mixed_view_radio_columns',
+      message: 'mixed_view_radio_columns must be an integer from 1 to 255',
+    });
+  }
 }
 
 function validateContainerFields(
@@ -181,8 +241,15 @@ function validateButton(obj: Record<string, unknown>, path: string, errors: Vali
   if (obj.color != null && !isCustomButtonColor(obj.color)) {
     errors.push({ path: `${path}.color`, message: 'Invalid button color' });
   }
+  validateCallTarget(obj, path, errors);
+}
+
+function validateCallTarget(obj: Record<string, unknown>, path: string, errors: ValidationError[]) {
   if (obj.station_id != null && typeof obj.station_id !== 'string') {
     errors.push({ path: `${path}.station_id`, message: 'station_id must be a string' });
+  }
+  if (obj.station_ids != null) {
+    validateStationIds(obj.station_ids, `${path}.station_ids`, errors);
   }
   if (obj.page != null) {
     if (typeof obj.page !== 'object') {
@@ -191,9 +258,53 @@ function validateButton(obj: Record<string, unknown>, path: string, errors: Vali
       validatePage(obj.page as Record<string, unknown>, `${path}.page`, errors);
     }
   }
-  if (obj.station_id != null && obj.station_id !== '' && obj.page != null) {
-    errors.push({ path, message: 'station_id and page are mutually exclusive' });
+
+  const hasStationId = typeof obj.station_id === 'string' && obj.station_id !== '';
+  const hasStationIds = obj.station_ids != null;
+  const hasPage = obj.page != null;
+  const functionCount = [hasStationId, hasStationIds, hasPage].filter(Boolean).length;
+  if (functionCount > 1) {
+    errors.push({
+      path,
+      message: 'Use at most one of station_id, station_ids, and page',
+    });
   }
+}
+
+function validateStationIds(value: unknown, path: string, errors: ValidationError[]) {
+  if (!Array.isArray(value)) {
+    errors.push({ path, message: 'station_ids must be an array of station IDs' });
+    return;
+  }
+  if (value.length < CONFERENCE_MIN_STATIONS || value.length > CONFERENCE_MAX_STATIONS) {
+    errors.push({
+      path,
+      message: `station_ids must list ${CONFERENCE_MIN_STATIONS} to ${CONFERENCE_MAX_STATIONS} stations`,
+    });
+  }
+  const seen = new Set<string>();
+  value.forEach((id, i) => {
+    if (typeof id !== 'string' || id.trim() === '') {
+      errors.push({ path: `${path}[${i}]`, message: 'station_ids entries must be non-empty strings' });
+      return;
+    }
+    if (seen.has(id)) {
+      errors.push({ path: `${path}[${i}]`, message: 'station_ids entries must be unique' });
+    }
+    seen.add(id);
+  });
+}
+
+function validateKey(value: unknown, path: string, errors: ValidationError[]) {
+  if (value == null || typeof value !== 'object') {
+    errors.push({ path, message: 'Key must be an object' });
+    return;
+  }
+  const obj = value as Record<string, unknown>;
+  if (obj.color != null && !isCustomButtonColor(obj.color)) {
+    errors.push({ path: `${path}.color`, message: 'Invalid button color' });
+  }
+  validateCallTarget(obj, path, errors);
 }
 
 function validateDivider(obj: Record<string, unknown>, path: string, errors: ValidationError[]) {
@@ -217,6 +328,8 @@ function validatePage(page: Record<string, unknown>, path: string, errors: Valid
   }
   if (page.keys != null && !Array.isArray(page.keys)) {
     errors.push({ path: `${path}.keys`, message: 'Keys must be an array' });
+  } else if (Array.isArray(page.keys)) {
+    page.keys.forEach((key, i) => validateKey(key, `${path}.keys[${i}]`, errors));
   }
 }
 
@@ -270,10 +383,20 @@ export function normalizeProfile(profile: Profile): Profile {
 
 function normalizeTabbedProfile(profile: TabbedProfile): TabbedProfile {
   const view = normalizeView(profile.view);
+  const mixedView = isMixedView(view);
+  const phoneColumns = mixedView && isMixedViewColumns(profile.mixed_view_phone_columns)
+    ? profile.mixed_view_phone_columns
+    : undefined;
+  const radioColumns =
+    mixedView && phoneColumns == null && isMixedViewColumns(profile.mixed_view_radio_columns)
+      ? profile.mixed_view_radio_columns
+      : undefined;
   return {
     id: profile.id.trim(),
     type: 'Tabbed',
     ...(view != null ? { view } : {}),
+    ...(phoneColumns != null ? { mixed_view_phone_columns: phoneColumns } : {}),
+    ...(radioColumns != null ? { mixed_view_radio_columns: radioColumns } : {}),
     tabs: profile.tabs.map((tab): Tab => {
       const page = tab.page as { rows?: number; keys?: DirectAccessKey[]; client_page?: unknown } | undefined
       const rawLabel = tab.label as unknown as string | string[]
@@ -346,7 +469,10 @@ function normalizeButton(button: GeoPageButton): GeoPageButton {
     size: typeof button.size === 'number' && button.size > 0 ? button.size : 10,
   };
   if (isCustomButtonColor(button.color)) result.color = button.color;
-  if (button.station_id != null && button.station_id !== '') {
+  const stationIds = normalizeStationIds(button.station_ids);
+  if (stationIds != null) {
+    result.station_ids = stationIds;
+  } else if (button.station_id != null && button.station_id !== '') {
     result.station_id = String(button.station_id);
   } else if (button.page != null) {
     result.page = normalizePage(button.page);
@@ -367,12 +493,32 @@ function normalizeDivider(divider: GeoPageDivider): GeoPageDivider {
 }
 
 function normalizeKey(k: DirectAccessKey): DirectAccessKey {
+  const stationIds = normalizeStationIds(k.station_ids);
   return {
     label: Array.isArray(k.label) ? k.label.slice(0, 3).map((l) => String(l)) : [],
     ...(isCustomButtonColor(k.color) ? { color: k.color } : {}),
-    ...(k.station_id != null && k.station_id !== '' ? { station_id: String(k.station_id) } : {}),
-    ...(k.page != null ? { page: normalizePage(k.page) } : {}),
+    ...(stationIds != null
+      ? { station_ids: stationIds }
+      : k.station_id != null && k.station_id !== ''
+        ? { station_id: String(k.station_id) }
+        : k.page != null
+          ? { page: normalizePage(k.page) }
+          : {}),
   };
+}
+
+function normalizeStationIds(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const ids = value
+    .filter((id): id is string => typeof id === 'string')
+    .map((id) => id.trim())
+    .filter((id) => id !== '');
+  const unique: string[] = [];
+  for (const id of ids) {
+    if (!unique.includes(id)) unique.push(id);
+  }
+  if (unique.length < CONFERENCE_MIN_STATIONS) return undefined;
+  return unique.slice(0, CONFERENCE_MAX_STATIONS);
 }
 
 function normalizePage(page: { rows?: number; keys?: DirectAccessKey[]; client_page?: unknown }): DirectAccessPage {

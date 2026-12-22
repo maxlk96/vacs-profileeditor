@@ -53,6 +53,11 @@ function tabbedProfileToJson(profile: TabbedProfile): Record<string, unknown> {
   if (profile.view != null && profile.view !== DEFAULT_VIEW_MODE) {
     result.view = profile.view
   }
+  if (profile.mixed_view_phone_columns != null) {
+    result.mixed_view_phone_columns = profile.mixed_view_phone_columns
+  } else if (profile.mixed_view_radio_columns != null) {
+    result.mixed_view_radio_columns = profile.mixed_view_radio_columns
+  }
   result.tabs = profile.tabs.map(tabToJson)
   return result
 }
@@ -75,11 +80,39 @@ function pageToJson(page: DirectAccessPage): Record<string, unknown> {
   return { rows: page.rows, keys: (page.keys ?? []).map(keyToJson) }
 }
 
+function uniqueStationIds(ids: string[] | undefined): string[] {
+  const unique: string[] = []
+  for (const id of ids ?? []) {
+    const trimmed = id.trim()
+    if (trimmed !== '' && !unique.includes(trimmed)) unique.push(trimmed)
+  }
+  return unique
+}
+
+function applyCallTarget(
+  result: Record<string, unknown>,
+  target: { station_id?: string; station_ids?: string[]; page?: DirectAccessPage }
+) {
+  const stationIds = uniqueStationIds(target.station_ids)
+  if (stationIds.length >= 2) {
+    result.station_ids = stationIds
+    return
+  }
+  if (stationIds.length === 1) {
+    result.station_id = stationIds[0]
+    return
+  }
+  if (target.station_id != null && target.station_id !== '') {
+    result.station_id = target.station_id
+    return
+  }
+  if (target.page != null) result.page = pageToJson(target.page)
+}
+
 function keyToJson(key: DirectAccessKey): Record<string, unknown> {
   const result: Record<string, unknown> = { label: key.label }
   if (key.color != null) result.color = key.color
-  if (key.station_id != null && key.station_id !== '') result.station_id = key.station_id
-  if (key.page != null) result.page = pageToJson(key.page)
+  applyCallTarget(result, key)
   return result
 }
 
@@ -117,8 +150,7 @@ function nodeToJson(node: GeoNode): Record<string, unknown> {
       size: node.size,
     }
     if (node.color != null) result.color = node.color
-    if (node.station_id != null && node.station_id !== '') result.station_id = node.station_id
-    if (node.page != null) result.page = pageToJson(node.page)
+    applyCallTarget(result, node)
     return result
   }
   if (isGeoPageContainer(node)) {

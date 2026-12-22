@@ -30,3 +30,9 @@ export function hasStationIdMismatch(stationId: string | undefined, stations: St
   if (stations == null || stations.length === 0) return false
   return !stations.some((s) => s.id === stationId)
 }
+
+/** True when any conference station ID is missing from the loaded dataset. */
+export function hasStationIdsMismatch(stationIds: string[] | undefined, stations: StationEntry[] | null): boolean {
+  if (stationIds == null || stationIds.length === 0) return false
+  return stationIds.some((id) => hasStationIdMismatch(id, stations))
+}

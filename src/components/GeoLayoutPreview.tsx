@@ -184,7 +184,11 @@ function PreviewNode({
             onEditButtonPage(path)
           }
         }}
-        title={node.station_id ?? (node.page != null ? 'Has page (double-click to edit)' : 'Button')}
+        title={
+          node.station_ids != null && node.station_ids.length > 0
+            ? `Conference: ${node.station_ids.join(', ')}`
+            : node.station_id ?? (node.page != null ? 'Has page (double-click to edit)' : 'Button')
+        }
       >
         {lines.map((line, i) => (
           <span key={i}>{line || '\u00a0'}</span>

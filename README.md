@@ -8,9 +8,10 @@ Profiles define the layout of direct-access keys for the [VATSIM ATC Communicati
 - **JSON import/export**: Load a profile from a `.json` file or straight from the [vacs-data](https://github.com/vacs-project/vacs-data) dataset (filter by FIR folder), edit in the UI, save as JSON (download).
 - **Profile types**: **Tabbed** (tabs + key grid) or **Geo** (flexible containers, buttons, and dividers). Switch type from the header (replaces layout; keeps profile ID).
 - **View mode** (Tabbed only): Set how the client arranges radio and phone pages (`page`, `split`, or `cycle`). Omitted in JSON when left at the default (`page`). Geo profiles always use page view.
+- **Mixed view width** (Tabbed `split`/`cycle`): Optionally size the mixed view with `mixed_view_phone_columns` or `mixed_view_radio_columns` (1–255). Default is four phone columns.
 - **Tabs** (Tabbed): Add, duplicate, remove, reorder tabs (including **drag-and-drop**). Edit tab label and row count.
-- **Geo layout**: Edit the container tree, preview the flex layout, and configure buttons (label, size, color, station ID or nested page) and dividers. Double-click a button with a page to edit its keys like a tabbed page.
-- **Keys**: Add, remove, reorder keys (including **drag-and-drop** in the grid). **Multi-select** with Ctrl+click (or Shift+click for range) to move several at once. **Copy/cut/paste** keys (Ctrl+C/X/V). Move key left/right/up/down. Edit label (up to 3 lines), button color, station ID, and optional subpage.
+- **Geo layout**: Edit the container tree, preview the flex layout, and configure buttons (label, size, color, station ID, conference stations, or nested page) and dividers. Double-click a button with a page to edit its keys like a tabbed page.
+- **Keys**: Add, remove, reorder keys (including **drag-and-drop** in the grid). **Multi-select** with Ctrl+click (or Shift+click for range) to move several at once. **Copy/cut/paste** keys (Ctrl+C/X/V). Move key left/right/up/down. Edit label (up to 3 lines), button color, station ID, conference stations (`station_ids`, 2–7), and optional subpage.
 - **Client-page tabs/buttons**: Pages that use `client_page` (dynamic client list) are shown as read-only.
 
 ## Keyboard shortcuts

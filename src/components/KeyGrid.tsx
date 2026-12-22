@@ -12,7 +12,7 @@ import { CSS } from '@dnd-kit/utilities'
 import type { DirectAccessKey } from '../types'
 import type { BreadcrumbItem, SubpagePath } from '../App'
 import type { StationEntry } from '../lib/vacsStations'
-import { hasStationIdMismatch } from '../lib/stationIdMatch'
+import { hasStationIdMismatch, hasStationIdsMismatch } from '../lib/stationIdMatch'
 import { IconPlus, IconChevronUp, IconChevronDown, IconChevronLeft, IconChevronRight, IconCopy, IconCut, IconPaste, IconTrash, IconSwap } from './Icons'
 
 interface KeyGridProps {
@@ -70,13 +70,16 @@ function SortableKeyCell({
   const line1 = (lines[1] ?? '').trim()
   const line2 = (lines[2] ?? '').trim()
   const isEmpty = lines.length === 0 || (line0 === '' && line1 === '' && line2 === '')
-  const hasNoStation = !keyData.station_id || keyData.station_id.trim() === ''
+  const conferenceIds = (keyData.station_ids ?? []).map((id) => id.trim()).filter((id) => id !== '')
+  const hasConference = conferenceIds.length > 0
+  const hasNoStation = (!keyData.station_id || keyData.station_id.trim() === '') && !hasConference
   const labelHasText = !isEmpty
   const hasStationId = !hasNoStation
   const showStationOnly = hasStationId && !labelHasText
-  const showLabelOnly = !hasStationId && labelHasText
+  const showLabelOnly = !hasStationId && labelHasText && keyData.page == null
   const showMismatch = labelHasText && hasStationMismatch
   const hasSubpage = keyData.page != null
+  const hasIncompleteConference = keyData.station_ids != null && conferenceIds.length < 2
   const colorClass = keyData.color != null ? `key-cell-color-${keyData.color}` : ''
 
   return (
@@ -105,7 +108,7 @@ function SortableKeyCell({
           {line2 && <span className="key-cell-line">{line2}</span>}
         </>
       )}
-      {(showStationOnly || showLabelOnly || hasSubpage) && (
+      {(showStationOnly || showLabelOnly || hasSubpage || hasConference) && (
         <span className="key-cell-corner-indicators">
           {showStationOnly && (
             <span className="key-cell-meta-indicator" title="Station ID entered without label text present" aria-hidden>
@@ -119,6 +122,18 @@ function SortableKeyCell({
               <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden>
                 <path d="M8 1L15 14H1L8 1zm0 5v3h1V6H8zm0 4v1h1v-1H8z" />
               </svg>
+            </span>
+          )}
+          {hasConference && (
+            <span
+              className="key-cell-conference-indicator"
+              title={
+                hasIncompleteConference
+                  ? 'Conference key needs 2 to 7 stations'
+                  : `Conference: ${conferenceIds.join(', ')}`
+              }
+            >
+              C
             </span>
           )}
           {hasSubpage && (
@@ -210,7 +225,10 @@ export default function KeyGrid({
                 keyData={keyData}
                 index={i}
                 isSelected={selectedKeyIndices.includes(i)}
-                hasStationMismatch={hasStationIdMismatch(keyData.station_id, stations)}
+                hasStationMismatch={
+                  hasStationIdMismatch(keyData.station_id, stations) ||
+                  hasStationIdsMismatch(keyData.station_ids, stations)
+                }
                 onSelect={(e) => onSelectKey(i, e.ctrlKey || e.metaKey, e.shiftKey)}
                 onDoubleClick={onDoubleClickKey ? () => onDoubleClickKey(i) : undefined}
               />

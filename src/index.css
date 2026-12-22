@@ -97,6 +97,10 @@ input::placeholder, textarea::placeholder {
   width: 120px;
 }
 
+.app-header input[type="number"] {
+  width: 72px;
+}
+
 .app-header select {
   min-width: 140px;
 }
@@ -455,6 +459,12 @@ input::placeholder, textarea::placeholder {
   font-style: italic;
 }
 
+.key-editor label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
 .key-editor input[type="text"],
 .key-editor select,
 .key-editor textarea {
@@ -546,6 +556,21 @@ input::placeholder, textarea::placeholder {
   justify-content: center;
   color: #546e7a;
   opacity: 0.9;
+}
+
+.key-cell-conference-indicator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #dbeafe;
+  border: 1px solid #3b82f6;
+  color: #1d4ed8;
+  font-size: 0.6rem;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .key-cell-mismatch-indicator {
@@ -818,6 +843,48 @@ input::placeholder, textarea::placeholder {
   margin: 0;
   font-size: 0.85rem;
   color: #fbbf24;
+}
+
+.conference-stations {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.conference-stations-help {
+  margin: 0;
+  font-size: 0.8rem;
+  color: #94a3b8;
+}
+
+.conference-station-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.25rem;
+  align-items: start;
+}
+
+.conference-station-row .station-id-unknown {
+  grid-column: 1 / -1;
+}
+
+.conference-station-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+}
+
+.geo-node-editor .station-id-input-wrap,
+.key-editor .station-id-input-wrap {
+  width: 100%;
+}
+
+.geo-node-editor .station-id-input-wrap input,
+.key-editor .station-id-input-wrap input {
+  width: 100%;
 }
 
 .modal label {

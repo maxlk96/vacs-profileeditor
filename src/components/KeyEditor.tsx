@@ -1,12 +1,14 @@
-import { useState, useRef, useEffect, useCallback, useMemo, type RefObject } from 'react'
-import { CUSTOM_BUTTON_COLORS, CUSTOM_BUTTON_COLOR_HEX, type DirectAccessKey } from '../types'
-import type { StationEntry } from '../lib/vacsStations'
+import { type RefObject } from 'react'
 import {
-  normalizeStationIdForMatch,
-  getMatchTokens,
-  stationIdMatchesTokens,
-} from '../lib/stationIdMatch'
+  CONFERENCE_MIN_STATIONS,
+  CUSTOM_BUTTON_COLORS,
+  CUSTOM_BUTTON_COLOR_HEX,
+  type DirectAccessKey,
+} from '../types'
+import type { StationEntry } from '../lib/vacsStations'
 import { IconPlus, IconTrash, IconClear, IconChevronRightSmall } from './Icons'
+import StationIdInput from './StationIdInput'
+import ConferenceStationsEditor from './ConferenceStationsEditor'
 
 interface KeyEditorProps {
   keyData: DirectAccessKey | null
@@ -25,34 +27,13 @@ interface KeyEditorProps {
   hasSubpage: boolean
 }
 
-const SUGGESTIONS_MAX = 40
-const BLUR_DELAY_MS = 150
+type CallMode = 'station' | 'conference'
 
-/** Resolve effective controlled_by: own list + each parent's list appended (recursive), then stable deduplication. */
-function getResolvedControlledBy(entry: StationEntry, byId: Map<string, StationEntry>): string[] {
-  const seen = new Set<string>()
-  const result: string[] = []
-
-  function append(ids: string[]) {
-    for (const id of ids) {
-      if (!seen.has(id)) {
-        seen.add(id)
-        result.push(id)
-      }
-    }
-  }
-
-  function resolve(e: StationEntry, visited: Set<string>): void {
-    append(e.controlled_by ?? [])
-    if (e.parent_id && !visited.has(e.parent_id)) {
-      visited.add(e.parent_id)
-      const parent = byId.get(e.parent_id)
-      if (parent) resolve(parent, visited)
-    }
-  }
-
-  resolve(entry, new Set<string>())
-  return result
+function conferenceSlots(ids: string[] | undefined, seed?: string): string[] {
+  const next = [...(ids ?? [])]
+  if (seed != null && seed.trim() !== '' && !next.includes(seed)) next.unshift(seed)
+  while (next.length < CONFERENCE_MIN_STATIONS) next.push('')
+  return next
 }
 
 export default function KeyEditor({
@@ -71,47 +52,6 @@ export default function KeyEditor({
   onRemoveSubpage,
   hasSubpage,
 }: KeyEditorProps) {
-  const [suggestionOpen, setSuggestionOpen] = useState(false)
-  const [highlightIndex, setHighlightIndex] = useState(0)
-  const suggestionListRef = useRef<HTMLUListElement>(null)
-  const blurTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  const stationId = keyData?.station_id ?? ''
-  const matchTokens = getMatchTokens(stationId)
-  const suggestions = (stations ?? []).filter((s) =>
-    stationIdMatchesTokens(normalizeStationIdForMatch(s.id), matchTokens)
-  ).slice(0, SUGGESTIONS_MAX)
-  const showSuggestions = suggestionOpen && stationId.length > 0 && suggestions.length > 0
-  const stationsById = useMemo(() => {
-    const map = new Map<string, StationEntry>()
-    for (const s of stations ?? []) map.set(s.id, s)
-    return map
-  }, [stations])
-
-  const closeSuggestions = useCallback(() => {
-    setSuggestionOpen(false)
-    setHighlightIndex(0)
-  }, [])
-
-  const selectSuggestion = useCallback(
-    (entry: StationEntry) => {
-      onUpdateKey((k) => ({ ...k, station_id: entry.id }))
-      closeSuggestions()
-    },
-    [onUpdateKey, closeSuggestions]
-  )
-
-  useEffect(() => {
-    if (!showSuggestions) setHighlightIndex(0)
-    else setHighlightIndex((i) => Math.min(i, suggestions.length - 1))
-  }, [showSuggestions, suggestions.length])
-
-  useEffect(() => {
-    return () => {
-      if (blurTimeoutRef.current != null) clearTimeout(blurTimeoutRef.current)
-    }
-  }, [])
-
   if (keyData == null || keyIndex == null) {
     return (
       <section className="key-editor">
@@ -127,6 +67,9 @@ export default function KeyEditor({
   const line1 = label[1] ?? ''
   const line2 = label[2] ?? ''
   const labelHasText = [line0, line1, line2].some((line) => line.trim() !== '')
+  const stationId = keyData.station_id ?? ''
+  const callMode: CallMode = keyData.station_ids != null ? 'conference' : 'station'
+  const conferenceIds = conferenceSlots(keyData.station_ids)
 
   const setLabelLine = (index: number, value: string) => {
     const next = [...label]
@@ -139,50 +82,22 @@ export default function KeyEditor({
   const exactMatch = hasStations && stations.some((s) => s.id === stationId)
   const stationExists = stationId === '' || exactMatch
 
-  const onStationIdFocus = () => {
-    if (blurTimeoutRef.current != null) {
-      clearTimeout(blurTimeoutRef.current)
-      blurTimeoutRef.current = null
-    }
-    if (stationId.length > 0 && (stations ?? []).length > 0) setSuggestionOpen(true)
-  }
-  const onStationIdBlur = () => {
-    blurTimeoutRef.current = setTimeout(() => closeSuggestions(), BLUR_DELAY_MS)
-  }
-  const onStationIdChange = (value: string) => {
-    onUpdateKey((k) => ({
-      ...k,
-      station_id: value === '' ? undefined : value,
-    }))
-    setSuggestionOpen(true)
-    setHighlightIndex(0)
-  }
-  const onStationIdKeyDown = (e: React.KeyboardEvent) => {
-    if (!showSuggestions) {
-      if (e.key === 'ArrowDown' || e.key === 'Escape') setSuggestionOpen(false)
-      return
-    }
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      closeSuggestions()
-      return
-    }
-    if (e.key === 'ArrowDown') {
-      e.preventDefault()
-      setHighlightIndex((i) => (i + 1) % suggestions.length)
-      suggestionListRef.current?.querySelector('[data-highlight="true"]')?.scrollIntoView({ block: 'nearest' })
-      return
-    }
-    if (e.key === 'ArrowUp') {
-      e.preventDefault()
-      setHighlightIndex((i) => (i - 1 + suggestions.length) % suggestions.length)
-      suggestionListRef.current?.querySelector('[data-highlight="true"]')?.scrollIntoView({ block: 'nearest' })
-      return
-    }
-    if (e.key === 'Enter' && suggestions[highlightIndex]) {
-      e.preventDefault()
-      selectSuggestion(suggestions[highlightIndex])
-    }
+  const setCallMode = (mode: CallMode) => {
+    onUpdateKey((k) => {
+      const next: DirectAccessKey = { ...k, page: undefined }
+      if (mode === 'conference') {
+        next.station_ids = conferenceSlots(k.station_ids, k.station_id)
+        delete next.station_id
+        delete next.page
+      } else {
+        const first = (k.station_ids ?? []).map((id) => id.trim()).find((id) => id !== '')
+        delete next.station_ids
+        delete next.page
+        if (first != null) next.station_id = first
+        else delete next.station_id
+      }
+      return next
+    })
   }
 
   return (
@@ -254,7 +169,7 @@ export default function KeyEditor({
       </label>
       <div className="station-id-field">
         <label className="station-id-label">
-          Station ID
+          Call
           <button
             type="button"
             className="station-id-load-btn"
@@ -271,55 +186,58 @@ export default function KeyEditor({
             {stationIdsLoadError}
           </p>
         )}
-        <div className="station-id-input-wrap">
-          <input
-            ref={stationIdInputRef}
-            type="text"
-            value={stationId}
-            onChange={(e) => onStationIdChange(e.target.value)}
-            onFocus={onStationIdFocus}
-            onBlur={onStationIdBlur}
-            onKeyDown={onStationIdKeyDown}
-            placeholder="e.g. LOWW_TWR"
-            aria-autocomplete="list"
-            aria-expanded={showSuggestions}
-            aria-controls={showSuggestions ? 'station-id-suggestions' : undefined}
+        <label>
+          Action
+          <select
+            value={hasSubpage ? 'page' : callMode}
+            disabled={hasSubpage}
+            onChange={(e) => setCallMode(e.target.value as CallMode)}
+          >
+            <option value="station">Single station</option>
+            <option value="conference">Conference</option>
+            {hasSubpage && <option value="page">Subpage</option>}
+          </select>
+        </label>
+        {!hasSubpage && callMode === 'station' && (
+          <>
+            <StationIdInput
+              value={stationId}
+              onChange={(value) =>
+                onUpdateKey((k) => {
+                  const next: DirectAccessKey = { ...k }
+                  delete next.station_ids
+                  delete next.page
+                  if (value === '') delete next.station_id
+                  else next.station_id = value
+                  return next
+                })
+              }
+              stations={stations}
+              inputRef={stationIdInputRef}
+              suggestionsId="station-id-suggestions"
+              ariaLabel="Station ID"
+            />
+            {labelHasText && stationId.length > 0 && stations != null && stations.length > 0 && !stationExists && (
+              <p className="station-id-unknown" role="status">
+                Station ID not found in VACS dataset
+              </p>
+            )}
+          </>
+        )}
+        {!hasSubpage && callMode === 'conference' && (
+          <ConferenceStationsEditor
+            stationIds={conferenceIds}
+            onChange={(ids) =>
+              onUpdateKey((k) => {
+                const next: DirectAccessKey = { ...k, station_ids: ids }
+                delete next.station_id
+                delete next.page
+                return next
+              })
+            }
+            stations={stations}
+            idPrefix={`key-${keyIndex}-conference`}
           />
-          {showSuggestions && (
-            <ul
-              id="station-id-suggestions"
-              ref={suggestionListRef}
-              className="station-id-suggestions"
-              role="listbox"
-            >
-              {suggestions.map((entry, i) => (
-                <li
-                  key={`${entry.fir}-${entry.id}`}
-                  role="option"
-                  data-highlight={i === highlightIndex}
-                  className={i === highlightIndex ? 'station-id-suggestion highlighted' : 'station-id-suggestion'}
-                  title={
-                    (() => {
-                      const resolved = getResolvedControlledBy(entry, stationsById)
-                      return resolved.length > 0 ? `Controlled by:\n${resolved.join('\n')}` : undefined
-                    })()
-                  }
-                  onMouseDown={(e) => {
-                    e.preventDefault()
-                    selectSuggestion(entry)
-                  }}
-                >
-                  <span className="station-id-suggestion-id">{entry.id}</span>
-                  <span className="station-id-suggestion-fir">({entry.fir})</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-        {labelHasText && stationId.length > 0 && stations != null && stations.length > 0 && !stationExists && (
-          <p className="station-id-unknown" role="status">
-            Station ID not found in VACS dataset
-          </p>
         )}
       </div>
       {hasSubpage ? (
@@ -337,10 +255,12 @@ export default function KeyEditor({
         <button
           type="button"
           onClick={() =>
-            onUpdateKey((k) => ({
-              ...k,
-              page: { rows: 4, keys: [] },
-            }))
+            onUpdateKey((k) => {
+              const next: DirectAccessKey = { ...k, page: { rows: 4, keys: [] } }
+              delete next.station_id
+              delete next.station_ids
+              return next
+            })
           }
           className="key-editor-btn"
           title="Add subpage"

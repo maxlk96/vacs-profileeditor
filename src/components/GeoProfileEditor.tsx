@@ -302,7 +302,7 @@ export default function GeoProfileEditor({
       ...page,
       keys: (page.keys ?? []).map((k, i) =>
         selSet.has(i)
-          ? { ...k, label: [], color: undefined, station_id: undefined }
+          ? { ...k, label: [], color: undefined, station_id: undefined, station_ids: undefined }
           : k
       ),
     }))
@@ -693,6 +693,7 @@ export default function GeoProfileEditor({
             <GeoNodeEditor
               node={selectedNode}
               isRoot={selectedPath.length === 0}
+              stations={stations}
               onUpdate={handleUpdateSelected}
               onEditPage={
                 isGeoPageButton(selectedNode) &&

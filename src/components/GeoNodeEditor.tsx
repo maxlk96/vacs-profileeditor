@@ -1,5 +1,6 @@
 import {
   ALIGN_ITEMS_VALUES,
+  CONFERENCE_MIN_STATIONS,
   CUSTOM_BUTTON_COLORS,
   CUSTOM_BUTTON_COLOR_HEX,
   DIVIDER_ORIENTATIONS,
@@ -19,13 +20,19 @@ import {
   type GeoPageDivider,
   type JustifyContent,
 } from '../types'
+import type { StationEntry } from '../lib/vacsStations'
+import StationIdInput from './StationIdInput'
+import ConferenceStationsEditor from './ConferenceStationsEditor'
 
 interface GeoNodeEditorProps {
   node: GeoNode | GeoPageContainer
   isRoot?: boolean
+  stations?: StationEntry[] | null
   onUpdate: (updater: (n: GeoNode | GeoPageContainer) => GeoNode | GeoPageContainer) => void
   onEditPage?: () => void
 }
+
+type ButtonCallMode = 'station' | 'conference'
 
 function optionalNumber(value: string): number | undefined {
   if (value.trim() === '') return undefined
@@ -33,12 +40,18 @@ function optionalNumber(value: string): number | undefined {
   return Number.isFinite(n) ? n : undefined
 }
 
-export default function GeoNodeEditor({ node, isRoot = false, onUpdate, onEditPage }: GeoNodeEditorProps) {
+export default function GeoNodeEditor({
+  node,
+  isRoot = false,
+  stations = null,
+  onUpdate,
+  onEditPage,
+}: GeoNodeEditorProps) {
   if (isGeoPageDivider(node)) {
     return <DividerEditor divider={node} onUpdate={onUpdate} />
   }
   if (isGeoPageButton(node)) {
-    return <ButtonEditor button={node} onUpdate={onUpdate} onEditPage={onEditPage} />
+    return <ButtonEditor button={node} stations={stations} onUpdate={onUpdate} onEditPage={onEditPage} />
   }
   if (isGeoPageContainer(node)) {
     return <ContainerEditor container={node} isRoot={isRoot} onUpdate={onUpdate} />
@@ -200,12 +213,21 @@ function ContainerEditor({
   )
 }
 
+function conferenceSlots(ids: string[] | undefined, seed?: string): string[] {
+  const next = [...(ids ?? [])]
+  if (seed != null && seed.trim() !== '' && !next.includes(seed)) next.unshift(seed)
+  while (next.length < CONFERENCE_MIN_STATIONS) next.push('')
+  return next
+}
+
 function ButtonEditor({
   button,
+  stations,
   onUpdate,
   onEditPage,
 }: {
   button: GeoPageButton
+  stations: StationEntry[] | null
   onUpdate: (updater: (n: GeoNode | GeoPageContainer) => GeoNode | GeoPageContainer) => void
   onEditPage?: () => void
 }) {
@@ -220,8 +242,10 @@ function ButtonEditor({
   }
 
   const hasPage = button.page != null
-  const hasStation = button.station_id != null && button.station_id !== ''
+  const hasConference = button.station_ids != null
   const isClientPage = button.page?.client_page != null
+  const callMode: ButtonCallMode = hasConference ? 'conference' : 'station'
+  const conferenceIds = conferenceSlots(button.station_ids)
 
   return (
     <div className="geo-node-editor">
@@ -286,29 +310,75 @@ function ButtonEditor({
         </select>
       </label>
       <label>
-        Station ID
-        <input
-          type="text"
-          value={button.station_id ?? ''}
+        Action
+        <select
+          value={hasPage ? 'page' : callMode}
           disabled={hasPage}
-          placeholder={hasPage ? 'Clear page first' : 'e.g. LOWW_TWR'}
           onChange={(e) => {
-            const station_id = e.target.value.trim()
+            const mode = e.target.value as ButtonCallMode
             onUpdate((node) => {
               if (!isGeoPageButton(node)) return node
               const next = { ...node }
-              if (station_id === '') delete next.station_id
-              else {
-                next.station_id = station_id
+              if (mode === 'conference') {
+                next.station_ids = conferenceSlots(node.station_ids, node.station_id)
+                delete next.station_id
                 delete next.page
+              } else {
+                const first = (node.station_ids ?? []).map((id) => id.trim()).find((id) => id !== '')
+                delete next.station_ids
+                delete next.page
+                if (first != null) next.station_id = first
+                else delete next.station_id
               }
               return next
             })
           }}
-        />
+        >
+          <option value="station">Single station</option>
+          <option value="conference">Conference</option>
+          {hasPage && <option value="page">Page</option>}
+        </select>
       </label>
+      {!hasPage && callMode === 'station' && (
+        <label>
+          Station ID
+          <StationIdInput
+            value={button.station_id ?? ''}
+            stations={stations}
+            suggestionsId="geo-station-id-suggestions"
+            ariaLabel="Station ID"
+            onChange={(value) => {
+              onUpdate((node) => {
+                if (!isGeoPageButton(node)) return node
+                const next = { ...node }
+                delete next.station_ids
+                delete next.page
+                if (value.trim() === '') delete next.station_id
+                else next.station_id = value
+                return next
+              })
+            }}
+          />
+        </label>
+      )}
+      {!hasPage && callMode === 'conference' && (
+        <ConferenceStationsEditor
+          stationIds={conferenceIds}
+          stations={stations}
+          idPrefix="geo-conference"
+          onChange={(ids) => {
+            onUpdate((node) => {
+              if (!isGeoPageButton(node)) return node
+              const next = { ...node, station_ids: ids }
+              delete next.station_id
+              delete next.page
+              return next
+            })
+          }}
+        />
+      )}
       <div className="geo-node-editor-actions">
-        {!hasPage && !hasStation && (
+        {!hasPage && (
           <button
             type="button"
             onClick={() => {
@@ -317,6 +387,7 @@ function ButtonEditor({
                 const page: DirectAccessPage = { rows: 4, keys: [] }
                 const next = { ...node, page }
                 delete next.station_id
+                delete next.station_ids
                 return next
               })
             }}

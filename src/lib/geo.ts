@@ -215,7 +215,9 @@ export function nodeLabel(node: GeoNode | GeoPageContainer): string {
 
 export function buttonSummary(button: GeoPageButton): string {
   const parts = [nodeLabel(button)]
-  if (button.station_id) parts.push(`→ ${button.station_id}`)
+  if (button.station_ids != null && button.station_ids.length > 0) {
+    parts.push(`→ ${button.station_ids.join(', ')}`)
+  } else if (button.station_id) parts.push(`→ ${button.station_id}`)
   else if (button.page?.client_page != null) parts.push('(client page)')
   else if (button.page != null) parts.push(`(${button.page.keys?.length ?? 0} keys)`)
   return parts.join(' ')

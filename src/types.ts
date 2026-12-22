@@ -3,10 +3,15 @@
  * Supports Tabbed and Geo profiles. Client pages are shown read-only.
  */
 
+export const CONFERENCE_MIN_STATIONS = 2;
+export const CONFERENCE_MAX_STATIONS = 7;
+
 export interface DirectAccessKey {
   label: string[];
   color?: CustomButtonColor;
   station_id?: string;
+  /** 2 to 7 station IDs called together as a conference key. */
+  station_ids?: string[];
   page?: DirectAccessPage;
 }
 
@@ -71,11 +76,37 @@ export function isViewMode(value: unknown): value is ViewMode {
   return typeof value === 'string' && (VIEW_MODES as readonly string[]).includes(value);
 }
 
+export function isMixedView(view: ViewMode | undefined): boolean {
+  return view === 'split' || view === 'cycle';
+}
+
+export const MIXED_VIEW_COLUMNS_MIN = 1;
+export const MIXED_VIEW_COLUMNS_MAX = 255;
+/** Client default when neither mixed-view column field is set. */
+export const DEFAULT_MIXED_VIEW_PHONE_COLUMNS = 4;
+export const DEFAULT_MIXED_VIEW_RADIO_COLUMNS = 3;
+
+export const MIXED_VIEW_WIDTH_MODES = ['default', 'phone', 'radio'] as const;
+export type MixedViewWidthMode = (typeof MIXED_VIEW_WIDTH_MODES)[number];
+
+export function isMixedViewColumns(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= MIXED_VIEW_COLUMNS_MIN &&
+    value <= MIXED_VIEW_COLUMNS_MAX
+  );
+}
+
 export interface TabbedProfile {
   id: string;
   type: 'Tabbed';
   /** How the client arranges radio and phone pages. Omitted means `"page"`. */
   view?: ViewMode;
+  /** Phone page width in key columns when mixed view opens. Exclusive with `mixed_view_radio_columns`. */
+  mixed_view_phone_columns?: number;
+  /** Radio page width in frequency columns when mixed view opens. Exclusive with `mixed_view_phone_columns`. */
+  mixed_view_radio_columns?: number;
   tabs: Tab[];
 }
 
@@ -122,6 +153,8 @@ export interface GeoPageButton {
   color?: CustomButtonColor;
   page?: DirectAccessPage;
   station_id?: string;
+  /** 2 to 7 station IDs called together as a conference button. */
+  station_ids?: string[];
 }
 
 export interface GeoPageDivider {

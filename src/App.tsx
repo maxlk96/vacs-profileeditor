@@ -3,13 +3,19 @@ import type {
   TabbedProfile,
   DirectAccessKey,
   DirectAccessPage,
+  MixedViewWidthMode,
   ViewMode,
   GeoProfile,
 } from './types'
 import {
   createDefaultProfile,
   createDefaultGeoProfile,
+  DEFAULT_MIXED_VIEW_PHONE_COLUMNS,
+  DEFAULT_MIXED_VIEW_RADIO_COLUMNS,
   DEFAULT_VIEW_MODE,
+  MIXED_VIEW_COLUMNS_MAX,
+  MIXED_VIEW_COLUMNS_MIN,
+  isMixedView,
   isTabbedProfile,
   isGeoProfile,
 } from './types'
@@ -195,11 +201,32 @@ export default function App() {
 
   const setProfileView = useCallback((view: ViewMode) => {
     mutateTabbed((p) => {
+      const next: TabbedProfile = { ...p }
       if (view === DEFAULT_VIEW_MODE) {
-        const { view: _omitted, ...rest } = p
-        return rest
+        delete next.view
+      } else {
+        next.view = view
       }
-      return { ...p, view }
+      if (!isMixedView(view === DEFAULT_VIEW_MODE ? undefined : view)) {
+        delete next.mixed_view_phone_columns
+        delete next.mixed_view_radio_columns
+      }
+      return next
+    })
+  }, [mutateTabbed])
+
+  const setMixedViewWidth = useCallback((mode: MixedViewWidthMode, columns?: number) => {
+    mutateTabbed((p) => {
+      const next: TabbedProfile = { ...p }
+      delete next.mixed_view_phone_columns
+      delete next.mixed_view_radio_columns
+      if (mode === 'default' || !isMixedView(p.view)) return next
+      const fallback = mode === 'phone' ? DEFAULT_MIXED_VIEW_PHONE_COLUMNS : DEFAULT_MIXED_VIEW_RADIO_COLUMNS
+      const raw = columns ?? fallback
+      const clamped = Math.min(MIXED_VIEW_COLUMNS_MAX, Math.max(MIXED_VIEW_COLUMNS_MIN, Math.floor(raw)))
+      if (mode === 'phone') next.mixed_view_phone_columns = clamped
+      else next.mixed_view_radio_columns = clamped
+      return next
     })
   }, [mutateTabbed])
 
@@ -412,6 +439,7 @@ export default function App() {
               label: [],
               color: undefined,
               station_id: undefined,
+              station_ids: undefined,
             }
           : k
       ),
@@ -769,6 +797,19 @@ export default function App() {
         onProfileTypeChange={requestProfileTypeChange}
         view={tabbedProfile?.view ?? DEFAULT_VIEW_MODE}
         onViewChange={setProfileView}
+        mixedViewWidthMode={
+          tabbedProfile?.mixed_view_phone_columns != null
+            ? 'phone'
+            : tabbedProfile?.mixed_view_radio_columns != null
+              ? 'radio'
+              : 'default'
+        }
+        mixedViewColumns={
+          tabbedProfile?.mixed_view_phone_columns ??
+          tabbedProfile?.mixed_view_radio_columns ??
+          DEFAULT_MIXED_VIEW_PHONE_COLUMNS
+        }
+        onMixedViewWidthChange={setMixedViewWidth}
         onNew={newProfile}
         onLoad={handleLoad}
         onLoadFromDataset={handleLoadFromDataset}
